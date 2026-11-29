@@ -2,7 +2,7 @@
 // Shorthand per beat: m = moves (player number → points, the last one is where they
 // end up), s = screeners, pc = pace, b = ball ['pass', to, t0, t1] or ['shot', t0, t1],
 // dr = dribble in place. looks = per-player size for matchup plays.
-import { newPlay, uid, validate } from './model.js?v=20261125a';
+import { newPlay, uid, validate } from './model.js?v=20261129a';
 
 function def({ id, name, cat, blurb, start, ball = 1, beats, size = 5, defense = 'man', zone, level, looks }) {
   const p = newPlay({ name, size, defense });
@@ -588,6 +588,77 @@ export const PRESETS = [
       ['Lift', 1.3, '3 lifts up to the wing behind the drive. X3 steps in to stop 2.', { m: { 2: [[400, 92]], 3: [[480, 150], [444, 236]] } }],
       ['Kick out', 1.0, '2 kicks it back out to 3.', { b: ['pass', 3, 0.1, 0.6] }],
       ['Three', 1.3, '3 catches and shoots.', { b: ['shot', 0.15, 0.7] }],
+    ],
+  }),
+  // ---------- Batch 5: post seals, ball-screen reads, pin-downs, rotations ----------
+  def({
+    id: 'duck-in', level: 'Intermediate', name: 'Duck in', cat: 'Post', ball: 2,
+    blurb: 'X5 plays behind 5, so 5 steps into the lane, pins him on his back and gets an easy entry.',
+    start: { 1: [250, 330], 2: [430, 222], 3: [70, 220], 4: [18, 36], 5: [356, 132] },
+    beats: [
+      ['Set', 1.0, '2 has it on the right wing. 5 is just outside the lane.', { dr: true }],
+      ['Look inside', 1.2, '2 looks inside. X5 is playing behind 5.', { dr: true }],
+      ['Duck in', 1.2, '5 steps into the lane and pins X5 on his back.', { m: { 5: [[318, 108]] } }],
+      ['Entry', 1.0, '2 throws it in to 5.', { b: ['pass', 5, 0.1, 0.6] }],
+      ['Finish', 1.3, '5 drop-steps baseline and lays it in.', { m: { 5: [[322, 70]] }, b: ['shot', 0.3, 0.75] }],
+    ],
+  }),
+  def({
+    id: 'pocket', level: 'Advanced', name: 'Pocket pass vs the hedge', cat: 'Pick and roll',
+    blurb: 'X5 hedges way out on the ball, so 1 bounces it to 5 rolling through the gap right away.',
+    start: { 1: [250, 330], 2: [18, 36], 3: [482, 36], 4: [70, 220], 5: [330, 190] },
+    beats: [
+      ['Set', 1.0, '1 at the top, 5 at the right elbow.', { dr: true }],
+      ['Screen', 1.3, '5 comes up and sets a ball screen on 1\'s right side.', { m: { 5: [[300, 255], [282, 300]] }, s: [5], dr: true }],
+      ['Hedge', 1.3, '1 comes off it. X5 jumps way out to stop him, and 5 starts to roll.', { m: { 1: [[318, 312], [340, 298]], 5: [[292, 262]] } }],
+      ['Pocket pass', 1.0, '1 bounces it right through the gap to 5.', { m: { 5: [[282, 210]] }, b: ['pass', 5, 0.05, 0.55] }],
+      ['Finish', 1.3, '5 rolls to the rim and lays it in.', { m: { 5: [[262, 82]] }, pc: { 5: 'early' }, b: ['shot', 0.4, 0.8] }],
+    ],
+  }),
+  def({
+    id: 'short-roll-drop', level: 'Intermediate', name: 'Stop short vs the drop', cat: 'Pick and roll',
+    blurb: 'X5 drops all the way back to the rim, so 5 stops at the free-throw line and hits the open jumper.',
+    start: { 1: [250, 330], 2: [18, 36], 3: [482, 36], 4: [70, 220], 5: [330, 190] },
+    beats: [
+      ['Set', 1.0, '1 at the top, 5 at the right elbow.', { dr: true }],
+      ['Screen', 1.3, '5 comes up and sets a ball screen on 1\'s right side.', { m: { 5: [[300, 255], [282, 300]] }, s: [5], dr: true }],
+      ['Roll', 1.4, '1 comes off it and 5 starts to roll. X5 runs all the way back to the rim.', { m: { 1: [[330, 300], [360, 278]], 5: [[290, 250]] } }],
+      ['Stop short', 1.0, '5 stops at the free-throw line, and 1 hits him.', { m: { 5: [[268, 200]] }, b: ['pass', 5, 0.3, 0.8] }],
+      ['Jumper', 1.3, '5 catches and shoots the open jumper.', { b: ['shot', 0.15, 0.7] }],
+    ],
+  }),
+  def({
+    id: 'pin-curl', level: 'Intermediate', name: 'Pin-down: curl', cat: 'Screens off the ball',
+    blurb: '4 screens down for 2. X2 chases from behind, so 2 curls tight around the screen to the rim.',
+    start: { 1: [250, 330], 2: [140, 62], 3: [482, 36], 4: [120, 175], 5: [380, 120] },
+    beats: [
+      ['Set', 1.0, '1 up top. 2 on the left block, 4 on the left wing.', { dr: true }],
+      ['Pin-down', 1.4, '4 screens down and 2 comes up off it. X2 is chasing right behind him.', { m: { 4: [[146, 112]], 2: [[112, 118], [118, 168]] }, s: [4], pc: { 2: 'explode' } }],
+      ['Curl', 1.2, '2 curls tight around the screen, straight at the rim.', { m: { 2: [[175, 182], [222, 130]] }, pc: { 2: 'explode' } }],
+      ['Pass', 1.0, '1 hits 2 on the curl.', { m: { 2: [[238, 98]] }, b: ['pass', 2, 0.05, 0.6] }],
+      ['Layup', 1.2, '2 lays it in.', { m: { 2: [[245, 72]] }, b: ['shot', 0.2, 0.65] }],
+    ],
+  }),
+  def({
+    id: 'help-helper', level: 'Advanced', name: 'Help the helper', cat: 'Defense', ball: 2,
+    blurb: 'Defense: X5 rotates to stop 2\'s baseline drive, so X4 drops down to take 5. No dump-off.',
+    start: { 1: [250, 330], 2: [430, 222], 3: [70, 220], 4: [18, 36], 5: [180, 82] },
+    beats: [
+      ['Set', 1.0, '2 has it on the right wing. 5 on the left block, 4 in the left corner.', { dr: true }],
+      ['Baseline drive', 1.4, '2 beats X2 baseline. X5 leaves 5 to stop him at the rim.', { m: { 2: [[458, 150], [400, 84]] }, pc: { 2: 'explode' } }],
+      ['Rotate', 1.2, 'X4 drops down from the corner and takes 5. The dump-off isn\'t there.', { m: { 2: [[384, 76]] } }],
+      ['Kick out', 1.0, '2 has to kick it all the way back out to 1.', { b: ['pass', 1, 0.15, 0.7] }],
+    ],
+  }),
+  def({
+    id: 'ice', level: 'Advanced', name: 'Ice the side screen', cat: 'Defense', ball: 2,
+    blurb: 'Defense: 5 comes to screen for 2 on the wing. X2 jumps to the screen side and pushes 2 baseline, into X5.',
+    start: { 1: [250, 330], 2: [430, 222], 3: [70, 220], 4: [18, 36], 5: [300, 110] },
+    beats: [
+      ['Set', 1.0, '2 has it on the right wing. 5 is in the lane.', { dr: true }],
+      ['Screen coming', 1.3, '5 comes up to set a screen on 2\'s top side.', { m: { 5: [[372, 210], [404, 252]] }, s: [5], dr: true }],
+      ['Ice', 1.4, 'X2 jumps to the screen side, so 2 can only go baseline. X5 drops to meet him.', { m: { 2: [[456, 160], [432, 112]] }, dr: true }],
+      ['Stopped', 1.0, '2 runs into X5 and has to pass it back out to 1.', { b: ['pass', 1, 0.15, 0.7] }],
     ],
   }),
 ];
