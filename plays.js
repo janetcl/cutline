@@ -2,7 +2,7 @@
 // Shorthand per beat: m = moves (player number → points, the last one is where they
 // end up), s = screeners, pc = pace, b = ball ['pass', to, t0, t1] or ['shot', t0, t1],
 // dr = dribble in place. looks = per-player size for matchup plays.
-import { newPlay, uid, validate } from './model.js?v=20261220c';
+import { newPlay, uid, validate } from './model.js?v=20261220d';
 
 function def({ id, name, cat, blurb, start, ball = 1, beats, size = 5, defense = 'man', zone, level, looks }) {
   const p = newPlay({ name, size, defense });
@@ -475,14 +475,14 @@ export const PRESETS = [
   }),
   def({
     id: 'florida', level: 'Intermediate', name: 'Florida', cat: 'Named plays',
-    blurb: 'Two screens at once: 5 screens low for 3 to cut backdoor across the baseline, while 2 screens high at the right elbow for 4 to cut across the top. 1 hits whoever is open.',
+    blurb: 'Two diagonal screens at once: 5 screens on the left block for 3, who runs the baseline and pops to the left wing, while 2 screens at the right elbow for 4 to cut across the top.',
     start: { 5: [160, 80], 4: [90, 235], 1: [250, 330], 2: [410, 235], 3: [480, 40] },
     beats: [
       ['Set', 1.0, 'Balanced, left to right: 5 on the left block, 4 on the left wing, 1 up top, 2 on the right wing, 3 in the right corner.', { dr: true }],
-      ['Screens', 1.3, '5 slides across to screen for 3 on the right block. 2 steps up to screen for 4 at the right elbow.', { m: { 5: [[250, 90], [338, 74]], 2: [[372, 214], [336, 198]] }, s: [5, 2], dr: true }],
-      ['Cuts', 1.7, '3 cuts backdoor along the baseline, behind the defense, to the left side. 4 cuts across the top, off 2\'s screen, to the right wing.', { m: { 3: [[410, 34], [320, 36], [250, 40], [188, 66]], 4: [[175, 222], [300, 222], [412, 246]] }, pc: { 3: 'explode', 4: 'explode' }, dr: true }],
-      ['Hit the open man', 1.0, '3 is free on the backdoor, so 1 hits him. If not, 1 swings it to 4 on the right wing.', { b: ['pass', 3, 0.05, 0.6] }],
-      ['Layup', 1.2, '3 lays it in.', { m: { 3: [[222, 60]] }, b: ['shot', 0.2, 0.65] }],
+      ['Screens', 1.3, 'Two screens on a diagonal: 5 sets one low on the left block, and 2 steps up to set one high at the right elbow.', { m: { 5: [[168, 74]], 2: [[372, 214], [336, 198]] }, s: [5, 2], dr: true }],
+      ['Cuts', 2.0, '3 runs all the way across the baseline, off 5\'s screen, and pops out to the left wing. 4 cuts across the top, off 2\'s screen, to the right wing.', { m: { 3: [[410, 36], [310, 38], [210, 46], [148, 58], [92, 150], [72, 226]], 4: [[180, 226], [300, 220], [412, 246]] }, pc: { 3: 'explode', 4: 'explode' }, dr: true }],
+      ['Hit the open man', 1.0, '3 is open on the pop, so 1 hits him on the left wing. If not, 1 looks for 4 on the right.', { b: ['pass', 3, 0.05, 0.6] }],
+      ['Three', 1.3, '3 catches and shoots.', { b: ['shot', 0.15, 0.7] }],
     ],
   }),
   // ---------- Batch 3: named plays, and what to do when the defense breaks them ----------
