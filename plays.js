@@ -2,7 +2,7 @@
 // Shorthand per beat: m = moves (player number → points, the last one is where they
 // end up), s = screeners, pc = pace, b = ball ['pass', to, t0, t1] or ['shot', t0, t1],
 // dr = dribble in place. looks = per-player size for matchup plays.
-import { newPlay, uid, validate } from './model.js?v=20261220k';
+import { newPlay, uid, validate } from './model.js?v=20261220l';
 
 function def({ id, name, cat, blurb, start, ball = 1, beats, size = 5, defense = 'man', zone, level, looks, key }) {
   const p = newPlay({ name, size, defense });
@@ -472,6 +472,20 @@ export const PRESETS = [
       ['Screen', 1.4, '5 comes up and sets a ball screen on 1\'s right side.', { m: { 5: [[300, 255], [284, 305]] }, s: [5], dr: true }],
       ['Under', 1.4, 'X1 slips under the screen and beats 1 to the other side. No lane.', { m: { 1: [[318, 318], [352, 292]] }, dr: true }],
       ['Reset', 1.2, '1 has nowhere to go and gives it up to 4.', { b: ['pass', 4, 0.15, 0.7] }],
+    ],
+  }),
+  def({
+    id: 'pass-cut-away', level: 'Intermediate', name: 'Pass and cut away', cat: 'Cuts', key: [1, 4],
+    blurb: 'Five out: 1 passes to 3 and cuts to the far post. 2 comes to the middle and cuts through to 3\'s side while 5 fills 3\'s spot. Hit the cutter, or reset and run it again.',
+    start: { 5: [20, 44], 3: [90, 235], 1: [250, 330], 2: [410, 235], 4: [480, 40] },
+    beats: [
+      ['Set', 1.0, 'Five out, left to right: 5 in the left corner, 3 on the left wing, 1 up top, 2 on the right wing, 4 in the right corner.', { dr: true }],
+      ['Pass', 1.0, '1 passes to 3 on the left wing.', { b: ['pass', 3, 0.15, 0.6] }],
+      ['Cut away', 1.6, '1 cuts away from the pass, through the lane to the right post, on 2\'s side.', { m: { 1: [[272, 250], [300, 150], [336, 84]] }, pc: { 1: 'explode' } }],
+      ['To the middle', 1.2, '2 slides over to the top, into the middle of the floor.', { m: { 2: [[340, 300], [262, 320]] } }],
+      ['Cut through', 1.7, '2 cuts down the middle toward the left post. 5 pops up to the left wing to take 3\'s spot, and 3 dribbles up toward the top.', { m: { 2: [[236, 240], [214, 150]], 5: [[60, 130], [86, 232]], 3: [[130, 270], [176, 300]] }, pc: { 2: 'explode' } }],
+      ['Hit the cutter', 1.0, '2 is open cutting through the middle, so 3 hits him. If not, look for 1 flashing to the middle, or reset: 3 is up top with 5 on the wing, so run it again.', { m: { 2: [[200, 118]] }, b: ['pass', 2, 0.05, 0.55] }],
+      ['Layup', 1.2, '2 lays it in.', { m: { 2: [[228, 72]] }, b: ['shot', 0.2, 0.65] }],
     ],
   }),
   def({
