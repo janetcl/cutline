@@ -440,13 +440,17 @@ export async function decodeShare(s) {
 }
 
 // ---------- Top-down thumbnail ----------
-export function thumbSVG(play, i, { w = 120, marks = true, you = null } = {}) {
+// i = a beat: players where it ends, its arrows trailing behind them (pre: where it starts, arrows ahead).
+// i = [a, b]: a playbook diagram — players where beat a starts, with every arrow from beats a..b.
+export function thumbSVG(play, i, { w = 120, marks = true, you = null, pre = false } = {}) {
+  let span = null;
+  if (Array.isArray(i)) { span = i; i = span[0]; pre = true; }
   const th = teamsOf(play);
   const cl = courtLook(play);
   const h = Math.round(w * 0.86);
   const ends = {};
-  for (const p of play.players) ends[p.id] = i < 0 ? play.start[p.id] : posAt(play, p.id, i);
-  const holder = i < 0 ? play.ball : holderAt(play, i + 1);
+  for (const p of play.players) ends[p.id] = i < 0 ? play.start[p.id] : posAt(play, p.id, pre ? i - 1 : i);
+  const holder = i < 0 ? play.ball : holderAt(play, pre ? i : i + 1);
   if (play.defense === 'man') for (const d of play.players.filter((x) => x.side === 'D')) ends[d.id] = manSpot(ends[d.guard], holder && ends[holder]);
   if (play.defense === 'zone') {
     const ds = play.players.filter((x) => x.side === 'D');
@@ -456,7 +460,9 @@ export function thumbSVG(play, i, { w = 120, marks = true, you = null } = {}) {
   const pathD = (pts) => pts.map((q, k) => (k ? 'L' : 'M') + q[0].toFixed(0) + ' ' + q[1].toFixed(0)).join('');
   let arrows = '';
   if (marks && i >= 0) {
-    for (const m of marksFor(play, i)) {
+    const all = [];
+    for (let j = i; j <= (span ? span[1] : i); j++) all.push(...marksFor(play, j));
+    for (const m of all) {
       if (m.k === 'cut' || m.k === 'dribble') arrows += `<path d="${pathD(m.pts)}" fill="none" stroke="#E0552E" stroke-width="7" stroke-linecap="round"${m.k === 'dribble' ? ' stroke-dasharray="2 9"' : ''}/>`;
       else if (m.k === 'pass' || m.k === 'shot') arrows += `<path d="M${m.a[0]} ${m.a[1]}L${m.b[0]} ${m.b[1]}" fill="none" stroke="#1D1A17" stroke-width="5" stroke-dasharray="12 9"/>`;
       else if (m.k === 'screen') arrows += `<path d="M${m.at[0] - Math.cos(m.ang) * 20} ${m.at[1] - Math.sin(m.ang) * 20}L${m.at[0] + Math.cos(m.ang) * 20} ${m.at[1] + Math.sin(m.ang) * 20}" stroke="#1D1A17" stroke-width="10" stroke-linecap="round"/>`;

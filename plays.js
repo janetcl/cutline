@@ -2,9 +2,9 @@
 // Shorthand per beat: m = moves (player number → points, the last one is where they
 // end up), s = screeners, pc = pace, b = ball ['pass', to, t0, t1] or ['shot', t0, t1],
 // dr = dribble in place. looks = per-player size for matchup plays.
-import { newPlay, uid, validate } from './model.js?v=20261220e';
+import { newPlay, uid, validate } from './model.js?v=20261220f';
 
-function def({ id, name, cat, blurb, start, ball = 1, beats, size = 5, defense = 'man', zone, level, looks }) {
+function def({ id, name, cat, blurb, start, ball = 1, beats, size = 5, defense = 'man', zone, level, looks, key }) {
   const p = newPlay({ name, size, defense });
   // looks: per-player size for matchup plays, e.g. { o5: { height: 1.16 }, d1: { height: 0.86 } }
   for (const [pid, l] of Object.entries(looks || {})) { const pl = p.players.find((x) => x.id === pid); if (pl) pl.look = { ...pl.look, ...l }; }
@@ -14,6 +14,7 @@ function def({ id, name, cat, blurb, start, ball = 1, beats, size = 5, defense =
   p.blurb = blurb;
   p.level = level || (cat === 'Easy' ? 'Beginner' : 'Intermediate');
   p.ball = 'o' + ball;
+  if (key) p.key = key;   // [first beat, last beat] that best shows the play, for its thumbnail
   for (const [n, q] of Object.entries(start)) p.start['o' + n] = q;
   p.beats = beats.map(([bname, dur, text, o = {}]) => {
     const moves = {};
@@ -474,7 +475,7 @@ export const PRESETS = [
     ],
   }),
   def({
-    id: 'florida', level: 'Intermediate', name: 'Florida', cat: 'Named plays',
+    id: 'florida', level: 'Intermediate', name: 'Florida', cat: 'Named plays', key: [1, 3],
     blurb: 'Five out, then two diagonal screens at once: 5 comes in to screen on the left block for 3, who runs the baseline and pops to the left wing, while 2 screens at the right elbow for 4 to cut across the top.',
     start: { 5: [20, 44], 4: [90, 235], 1: [250, 330], 2: [410, 235], 3: [480, 40] },
     beats: [

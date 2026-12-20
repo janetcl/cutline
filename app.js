@@ -1,16 +1,16 @@
 // Cutline editor: beats on the left, the 3D court in the middle, the inspector on
 // the right and the beat timeline at the bottom.
-import { CourtScene, W } from './scene.js?v=20261220e';
-import { QUIZ } from './quiz.js?v=20261220e';
+import { CourtScene, W } from './scene.js?v=20261220f';
+import { QUIZ } from './quiz.js?v=20261220f';
 import * as THREE from 'three';
-import { PRESETS } from './plays.js?v=20261220e';
+import { PRESETS } from './plays.js?v=20261220f';
 import {
   THEMES, TEAMS, MATCHUPS, teamsOf, SKINS, HAIRS, STYLES, POSITIONS, PACES, ZONES, FLOORS, PAINTS, LINE_COLORS, BORDERS, courtLook, uid, clampUV, newPlay, validate, flipPlay,
   posAt, moveOf, holderAt, actionOf, timing, beatAt, sample, marksFor, thumbSVG,
   libraryIds, loadPlay, savePlay, deletePlay, lastId, savedAt, encodeShare, decodeShare,
-} from './model.js?v=20261220e';
-import { Recorder, pickMime, hevcMime, cinematicCamera, QUALITIES, videoSize } from './recorder.js?v=20261220e';
-import { icon, hydrateIcons } from './js/icons.js?v=20261220e';
+} from './model.js?v=20261220f';
+import { Recorder, pickMime, hevcMime, cinematicCamera, QUALITIES, videoSize } from './recorder.js?v=20261220f';
+import { icon, hydrateIcons } from './js/icons.js?v=20261220f';
 
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -44,8 +44,29 @@ function changed({ save = ui.mode === 'edit' } = {}) {
   if (save && ui.mode === 'edit') {
     $('saved').textContent = 'Saving…'; $('saved').classList.add('busy');
     clearTimeout(saveTimer);
-    saveTimer = setTimeout(() => { const ok = savePlay(play); $('saved').textContent = ok ? 'Saved' : 'Not saved'; $('saved').classList.toggle('busy', !ok); }, 350);
+    play.edited = true;
+    saveTimer = setTimeout(() => { const ok = keep(play); $('saved').textContent = ok ? 'Saved' : 'Not saved'; $('saved').classList.toggle('busy', !ok); }, 350);
   }
+}
+// A play opened from the Playbook only joins My plays once you change it. Until then it's remembered
+// as "the Playbook's Florida", so opening plays never piles up copies, and reloading an untouched
+// play always gives you the latest Playbook version.
+// Opening a Playbook play used to save a fresh copy every time, so My plays filled up with identical
+// copies. Remove exact duplicates (same play, different copy id), keeping the newest one.
+function dedupeLibrary() {
+  const seen = new Set();
+  for (const id of libraryIds()) {
+    const p = loadPlay(id);
+    if (!p) continue;
+    const { id: _id, savedAt: _s, theme: _t, teams: _tm, court: _c, from: _f, edited: _e, ...rest } = p;
+    const key = JSON.stringify({ ...rest, beats: rest.beats.map(({ id: _b, ...b }) => b) });
+    if (seen.has(key)) deletePlay(id); else seen.add(key);
+  }
+}
+function keep(p) {
+  if (!p) return true;
+  if (p.from && !p.edited) { try { localStorage.setItem('court.last', 'preset:' + p.from); } catch { /* private mode */ } return true; }
+  return savePlay(p);
 }
 function undo() { if (!hist.undo.length) return; hist.redo.push(snapshot()); play = validate(JSON.parse(hist.undo.pop())); changed(); }
 function redo() { if (!hist.redo.length) return; hist.undo.push(snapshot()); play = validate(JSON.parse(hist.redo.pop())); changed(); }
@@ -512,7 +533,7 @@ const quizScores = () => { try { return JSON.parse(localStorage.getItem(QUIZ_KEY
 function enterQuiz(start) {
   track('open-quiz');
   if (ui.mode === 'watch') exitWatch();
-  savePlay(play);
+  keep(play);
   ui.editPlay = clone(play);
   ui.mode = 'quiz';
   ui.saved = { loop: ui.loop, arrows: ui.arrows };
@@ -926,7 +947,7 @@ function showQueueItem(i, { autoplay = true } = {}) {
 function enterWatch() {
   track('open-watch');
   if (ui.mode === 'watch') return;
-  savePlay(play);
+  keep(play);
   ui.editPlay = clone(play);
   ui.mode = 'watch';
   ui.queue = buildQueue();
@@ -1223,7 +1244,7 @@ document.addEventListener('click', async (e) => {
     case 'toggle-right': $('right').classList.toggle('open'); $('left').classList.remove('open'); break;
     case 'load-preset': loadInto(clonePreset(t.dataset.id)); $('playbook').close(); break;
     case 'open-mine': { const p = loadPlay(t.dataset.id); if (p) loadInto(p); $('playbook').close(); break; }
-    case 'del-mine': { if (t.dataset.id === play.id) { toast('That play is open right now. Open another one first.'); break; } const gone = loadPlay(t.dataset.id); deletePlay(t.dataset.id); renderPlaybook(); toast(`Deleted “${gone ? gone.name : 'play'}”`, { label: 'Undo', run: () => { if (gone) { savePlay(gone); savePlay(play); renderPlaybook(); } } }); break; }
+    case 'del-mine': { if (t.dataset.id === play.id) { toast('That play is open right now. Open another one first.'); break; } const gone = loadPlay(t.dataset.id); deletePlay(t.dataset.id); renderPlaybook(); toast(`Deleted “${gone ? gone.name : 'play'}”`, { label: 'Undo', run: () => { if (gone) { savePlay(gone); keep(play); renderPlaybook(); } } }); break; }
     case 'filter': ui.filter = t.dataset.v; ui.pbq = ''; $('pb-q').value = ''; renderPlaybook(); break;
     case 'level': ui.level = t.dataset.v; renderPlaybook(); break;
     default: break;
@@ -1337,6 +1358,7 @@ function clonePreset(id) {
   if (play && play.teams) p.teams = { ...play.teams };
   if (play && play.court) p.court = clone(play.court);
   delete p.cat; delete p.blurb;
+  p.from = id; p.edited = false;
   return validate(p);
 }
 function busiest(p) {
@@ -1355,13 +1377,26 @@ function playMatch(q, p) {
   if (hit(name)) return words(p.name).join(' ').startsWith(qs.join(' ')) ? 3 : 2;
   return hit([...name, ...rest]) ? 1 : 0;
 }
+// The play's signature action for its thumbnail, as a span of beats [a, b]: from the first move
+// through the last cut or screen (at most three beats), plus the pass right after it, which is
+// usually the payoff. A play can name its own with `key: [a, b]`.
+function keySpan(p) {
+  if (Array.isArray(p.key)) return p.key;
+  const kinds = p.beats.map((_, j) => marksFor(p, j).map((m) => m.k));
+  const a = kinds.findIndex((k) => k.length);
+  if (a < 0) return -1;
+  let b = a;
+  for (let j = a; j < Math.min(p.beats.length, a + 3); j++) if (kinds[j].some((k) => k === 'cut' || k === 'screen' || k === 'dribble')) b = j;
+  if (kinds[b + 1] && kinds[b + 1].includes('pass') && !kinds[b + 1].some((k) => k === 'cut' || k === 'dribble')) b += 1;
+  return [a, b];
+}
 function pbCard(p) {
   const shown = { ...p, theme: play.theme, teams: play.teams, court: play.court };
-  return `<button class="pb-card" data-act="load-preset" data-id="${p.id}">${thumbSVG(shown, busiest(p), { w: 240 })}<span class="t"><b>${esc(p.name)}</b><span class="meta"><span class="lvl lvl-${p.level.toLowerCase()}">${p.level}</span> ${p.size}v${p.size} · ${p.beats.length} beats${p.defense === 'zone' ? ' · vs 2-3 zone' : ''}${ui.pbq ? ` · <span class="cat">${esc(p.cat)}</span>` : ''}</span><span class="blurb">${esc(p.blurb)}</span></span><span class="load">Load</span></button>`;
+  return `<button class="pb-card" data-act="load-preset" data-id="${p.id}">${thumbSVG(shown, keySpan(p), { w: 240 })}<span class="t"><b>${esc(p.name)}</b><span class="meta"><span class="lvl lvl-${p.level.toLowerCase()}">${p.level}</span> ${p.size}v${p.size} · ${p.beats.length} beats${p.defense === 'zone' ? ' · vs 2-3 zone' : ''}${ui.pbq ? ` · <span class="cat">${esc(p.cat)}</span>` : ''}</span><span class="blurb">${esc(p.blurb)}</span></span><span class="load">Load</span></button>`;
 }
 function mineRow(p) {
   return `<li>
-      <button class="pb-row" data-act="open-mine" data-id="${p.id}">${thumbSVG(p, busiest(p), { w: 96 })}<span class="t"><b>${esc(p.name)}</b><span>${p.size}v${p.size} · ${p.beats.length} beats · saved ${new Date(savedAt(p.id) || Date.now()).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })}</span></span>${p.id === play.id ? '<span class="badge">Open now</span>' : ''}</button>
+      <button class="pb-row" data-act="open-mine" data-id="${p.id}">${thumbSVG(p, keySpan(p), { w: 96 })}<span class="t"><b>${esc(p.name)}</b><span>${p.size}v${p.size} · ${p.beats.length} beats · saved ${new Date(savedAt(p.id) || Date.now()).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })}</span></span>${p.id === play.id ? '<span class="badge">Open now</span>' : ''}</button>
       <button class="icon-btn danger" data-act="del-mine" data-id="${p.id}" aria-label="Delete ${esc(p.name)}" title="Delete">${icon('trash', 16)}</button></li>`;
 }
 function renderPlaybook() {
@@ -1407,7 +1442,8 @@ $('pb-q').addEventListener('keydown', (e) => {
   // Esc clears the search first; a second Esc closes the playbook as usual.
   if (e.key === 'Escape' && e.target.value) { e.preventDefault(); e.stopPropagation(); setPbQuery(''); }
   // Enter opens the top result.
-  if (e.key === 'Enter') { const first = $('pb-body').querySelector('[data-act="load-preset"], [data-act="open-mine"]'); if (first) first.click(); }
+  // (preventDefault: otherwise the same Enter press also clicks the Playbook button that focus returns to)
+  if (e.key === 'Enter') { e.preventDefault(); const first = $('pb-body').querySelector('[data-act="load-preset"], [data-act="open-mine"]'); if (first) first.click(); }
 });
 $('pb-q-clear').addEventListener('click', () => { setPbQuery(''); $('pb-q').focus(); });
 function openPlaybook() { ui.pbq = ''; $('pb-q').value = ''; renderPlaybook(); $('playbook').showModal(); if (matchMedia('(hover: hover) and (pointer: fine)').matches) $('pb-q').focus(); }
@@ -1422,13 +1458,14 @@ $('newplay-form').addEventListener('submit', (e) => {
   loadInto(p);
 });
 function loadInto(p) {
-  if (play) savePlay(play);
+  if (play) keep(play);
   play = validate(p);
+  keep(play);
   hist.undo = []; hist.redo = [];
   ui.sel = null;
   ui.beat = -1; ui.T = 0; ui.snap = true;
   history.replaceState(null, '', location.pathname + location.search);
-  changed();
+  changed({ save: false });
   setPlaying(false);
   selectBeat(-1);
 }
@@ -1637,10 +1674,13 @@ async function boot() {
   let p = null;
   const m = location.hash.match(/#p=([\w-]+)/);
   if (m) { try { p = await decodeShare(m[1]); p.id = uid(); toast('Opened a shared play. Your edits are saved as your own copy.'); } catch { toast('That share link could not be opened.'); } }
-  if (!p && lastId()) p = loadPlay(lastId());
+  dedupeLibrary();
+  const last = lastId();
+  if (!p && last && last.startsWith('preset:') && PRESETS.some((x) => x.id === last.slice(7))) p = clonePreset(last.slice(7));
+  if (!p && last) p = loadPlay(last);
   if (!p) p = clonePreset('preset-yesterday');
   play = validate(p);
-  savePlay(play);
+  keep(play);
   const theme = new URLSearchParams(location.search).get('theme');
   if (theme && THEMES[theme]) play.theme = theme;
   scene.setView(new URLSearchParams(location.search).get('view') || 'broadcast');
