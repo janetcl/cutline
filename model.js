@@ -204,9 +204,50 @@ export function holderAt(play, i) {
   return h;
 }
 
+// A screen set on one beat is held through the next one (the cutter uses it then), unless the
+// screener moves on: then it's held only for the start of that beat before they roll or pop.
+export function heldScreen(play, i, id) {
+  if (i < 1) return null;
+  const prev = moveOf(play, i - 1, id);
+  if (prev.act !== 'screen') return null;
+  const m = moveOf(play, i, id);
+  if (m.act === 'screen') return null;
+  return { at: prev.to, until: m.moving ? 0.3 : 1 };
+}
+// Screens during beat i: { id, at: [u, v], face: [du, dv] or null, w }. w (0–1) is how much the
+// screen is up at time t: it builds as the screener arrives and fades as they roll away.
+// face points the way the screener's chest faces: back toward where the cutter comes from.
+const ss = (x) => { const k = Math.max(0, Math.min(1, x)); return k * k * (3 - 2 * k); };
+export function screensAt(play, i, t = 0.5) {
+  const out = [];
+  if (!play.beats[i]) return out;
+  const off = play.players.filter((p) => p.side === 'O');
+  const paths = [];
+  for (const p of off) { const m = moveOf(play, i, p.id); if (m.moving && m.act !== 'screen') paths.push({ id: p.id, path: smooth(m.pts) }); }
+  for (const p of off) {
+    const m = moveOf(play, i, p.id);
+    let at = null, w = 1;
+    if (m.act === 'screen') { at = m.to; if (m.moving) w = ss((t - 0.7) / 0.2); }
+    else { const h = heldScreen(play, i, p.id); if (h) { at = h.at; if (h.until < 1) w = 1 - ss((t - 0.15) / 0.2); } }
+    if (!at) continue;
+    let face = null, best = 46;
+    for (const c of paths) {
+      if (c.id === p.id) continue;
+      const q = c.path.pts;
+      for (let k = 1; k < q.length; k++) {
+        const d = Math.hypot(q[k][0] - at[0], q[k][1] - at[1]);
+        if (d < best) { best = d; const dx = q[k][0] - q[k - 1][0], dy = q[k][1] - q[k - 1][1], L = Math.hypot(dx, dy) || 1; face = [-dx / L, -dy / L]; }
+      }
+    }
+    out.push({ id: p.id, at, face, w });
+  }
+  return out;
+}
+
 export function actionOf(play, i, id) {
   const m = moveOf(play, i, id);
   if (m.act === 'screen') return 'screen';
+  if (heldScreen(play, i, id) && !m.moving) return 'screen';
   if (!m.moving) return 'hold';
   return holderAt(play, i) === id ? 'dribble' : 'cut';
 }
@@ -274,8 +315,60 @@ export function pointAlong(path, f) {
   return lerp2(pts[lo], pts[hi], (target - len[lo]) / seg);
 }
 
+// Did this player cut past a screen on beat i? (Then their defender is behind at the end of it.)
+function heldUp(play, i, id) {
+  if (i < 0) return false;
+  const m = moveOf(play, i, id);
+  if (!m.moving) return false;
+  return screenHits(smooth(m.pts), screensAt(play, i, 0.5), id).length > 0;
+}
+// Screens a cutter runs past, in order along their path, with where the defender gets stuck.
+function screenHits(path, screens, cutter) {
+  const hits = [];
+  for (const sc of screens) {
+    if (sc.id === cutter) continue;
+    let best = 40, k = -1;
+    path.pts.forEach((q, j) => { const dd = Math.hypot(q[0] - sc.at[0], q[1] - sc.at[1]); if (dd < best) { best = dd; k = j; } });
+    if (k < 1) continue;
+    const a = path.pts[k - 1], b = path.pts[k], L = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1;
+    const back = [-(b[0] - a[0]) / L, -(b[1] - a[1]) / L];
+    // Stuck on the screener's chest side: the side the cutter (and the chase) came from.
+    hits.push({ fs: path.len[k] / path.total, stuck: [sc.at[0] + back[0] * 25, sc.at[1] + back[1] * 25] });
+  }
+  return hits.sort((x, y) => x.fs - y.fs);
+}
+// A defender chasing a cutter: a step behind, runs into each screen on the way, is held up there,
+// then trails further behind and is still recovering when the beat ends.
+function chase(gm, t, ballPos, goal, screens, cutter, from) {
+  const f = PACES[gm.pace] ? PACES[gm.pace].f : easeInOut;
+  const path = smooth(gm.pts);
+  const lag = 32 / Math.max(32, path.total);
+  const fv = f(t);
+  const start = from || manSpot(gm.from, ballPos);
+  const trail = (g) => g <= 0 ? lerp2(start, path.pts[0], Math.max(0, Math.min(1, (g + lag) / lag))) : pointAlong(path, g);
+  const W = 0.07, H = 0.2;   // approach blend, and how long the screen holds him (share of the cut)
+  let g0 = fv - lag, off = 0, spot = null;
+  const hits = screenHits(path, screens, cutter);
+  for (const h of hits) {
+    const g = g0 - off;
+    if (g < h.fs - W) break;
+    if (g < h.fs) { spot = lerp2(trail(g), h.stuck, (g - (h.fs - W)) / W); break; }
+    if (g < h.fs + H) { spot = h.stuck; break; }
+    off += H;
+    const g2 = g0 - off;
+    if (g2 < h.fs + W) { spot = lerp2(h.stuck, trail(g2), (g2 - h.fs) / W); break; }
+  }
+  if (!spot) spot = trail(g0 - off);
+  if (!hits.length) {   // no screen on his path: trail a step behind, recover to the goal side by the end
+    const k = Math.max(0, Math.min(1, (fv - 0.6) / 0.4));
+    return lerp2(spot, goal, k * k * (3 - 2 * k));
+  }
+  // Held up by a screen: he's still trailing when the beat ends, and closes out on the next one.
+  return spot;
+}
+
 // Where everyone is at time T. Returns court positions and the ball state.
-export function sample(play, T) {
+export function sample(play, T, { noCarry = false } = {}) {
   const { i, t } = beatAt(play, T);
   const pos = {};
   const movers = {};
@@ -298,34 +391,36 @@ export function sample(play, T) {
     const spots = zoneSpots(play.zone, def.length, off.map((p) => pos[p.id]).filter(Boolean), ballOwner ? pos[ballOwner] : null);
     def.forEach((d, k) => { pos[d.id] = spots[k]; });
   }
+  const screens = screensAt(play, i, t);
   if (play.defense === 'man') {
-    const screeners = off.filter((p) => moveOf(play, i, p.id).act === 'screen').map((p) => pos[p.id]);
+    const screeners = screens.filter((x) => x.w > 0);
+    // Where each defender was at the end of the last beat, for a closeout that's still going on.
+    let prevEnd = null;
+    if (!noCarry && i > 0) { const st = timing(play).starts[i]; prevEnd = sample(play, Math.max(0, st - 1e-4), { noCarry: true }).pos; }
     for (const d of def) {
       if (!pos[d.guard]) continue;
       let spot;
       const gm = movers[d.guard] && moveOf(play, i, d.guard);
       const goal = manSpot(pos[d.guard], ballPos);
-      if (gm && d.guard !== holder && screeners.length) {
-        // A cutter running off screens: the defender chases a step behind, gets caught
-        // on the screens, then recovers to the goal side by the end of the beat.
-        const f = PACES[gm.pace] ? PACES[gm.pace].f : easeInOut;
-        const path = smooth(gm.pts);
-        const lag = 32 / Math.max(32, path.total);
-        const fv = f(t);
-        let trail = pointAlong(path, Math.max(0, fv - lag));
-        if (fv < lag) trail = lerp2(manSpot(gm.from, ballPos), trail, fv / lag);
-        const k = Math.max(0, Math.min(1, (fv - 0.6) / 0.4));
-        spot = lerp2(trail, goal, k * k * (3 - 2 * k));
+      if (gm && d.guard !== holder && screens.length) spot = chase(gm, t, ballPos, goal, screens, d.guard, prevEnd && prevEnd[d.id]);   // plans around every screen this beat
+      else if (prevEnd && prevEnd[d.id] && !movers[d.guard] && d.guard !== holder && heldUp(play, i - 1, d.guard)) {
+        // Beat after a cut off a screen: the defender is still a step behind and closes out now.
+        const k = Math.min(1, t / 0.6), e = k * k * (3 - 2 * k);
+        spot = lerp2(prevEnd[d.id], goal, e);
       } else spot = goal; // Goal side: between their player and the basket.
+      // Each beat picks up from wherever the defender ended the last one, instead of snapping.
+      if (prevEnd && prevEnd[d.id] && !(gm && d.guard !== holder && screens.length)) spot = lerp2(prevEnd[d.id], spot, ss(t / 0.35));
       // Defenders can't run through screeners: they get pushed around them.
-      for (const s of screeners) {
-        const dx = spot[0] - s[0], dy = spot[1] - s[1], dist = Math.hypot(dx, dy);
-        if (dist < 24) spot = dist < 0.01 ? [s[0] + 24, s[1]] : [s[0] + (dx / dist) * 24, s[1] + (dy / dist) * 24];
+      // (Not their own player's screen: they're guarding him. Pushes build and fade with the screen.)
+      for (const sc of screeners) {
+        if (sc.id === d.guard) continue;
+        const [sx, sy] = sc.at, dx = spot[0] - sx, dy = spot[1] - sy, dist = Math.hypot(dx, dy);
+        if (dist < 24) { const out = dist < 0.01 ? [sx + 24, sy] : [sx + (dx / dist) * 24, sy + (dy / dist) * 24]; spot = lerp2(spot, out, sc.w); }
       }
       pos[d.id] = spot;
     }
   }
-  return { i, t, pos, movers, holder, ev, dribble: holder && (movers[holder] || play.beats[i].dribble) };
+  return { i, t, pos, movers, holder, ev, screens, dribble: holder && (movers[holder] || play.beats[i].dribble) };
 }
 
 // Arrows for one beat, for the 3D overlay and the thumbnails.
@@ -342,7 +437,9 @@ export function marksFor(play, i) {
     marks.push({ k: id === holder ? 'dribble' : 'cut', id, pts: paths[id].pts });
   }
   for (const id of ids) {
-    const m = moveOf(play, i, id);
+    let m = moveOf(play, i, id);
+    const held = m.act !== 'screen' && !m.moving && heldScreen(play, i, id);
+    if (held) m = { ...m, act: 'screen', to: held.at };
     if (m.act !== 'screen') continue;
     let ang;
     if (m.moving) {

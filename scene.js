@@ -2,8 +2,8 @@
 // and picking/dragging. Positions come in as court units (see model.js).
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/OrbitControls.js';
-import { Player } from './players.js?v=20261220f';
-import { THEMES, TEAMS, FLOORS, RIM as RIM_UV } from './model.js?v=20261220f';
+import { Player } from './players.js?v=20261220g';
+import { THEMES, TEAMS, FLOORS, RIM as RIM_UV } from './model.js?v=20261220g';
 
 const F = 0.03048;
 export const W = (u, v, y = 0) => new THREE.Vector3((u - 250) * F, y, (v - 235) * F);
@@ -1666,6 +1666,12 @@ export class CourtScene {
     }
     const shotUp = ev && ev.kind === 'shot' && f.t >= ev.t0 - 0.2 && f.t < ev.t1;
     for (const [id, x] of people) if (x.side === 'D' && x.root.visible) poses.set(id, { kind: x.guard === f.holder ? (shotUp ? 'contest' : 'guard') : 'deny' });
+    // Screeners hold a screen stance while it's up, chest toward where the cutter (and defender) come from.
+    const screenFace = new Map();
+    for (const sc of f.screens || []) if (sc.w > 0.5 && !poses.has(sc.id) && P(sc.id) && P(sc.id).side === 'O') {
+      poses.set(sc.id, { kind: 'screen' });
+      if (sc.face) { const a = W(sc.at[0], sc.at[1]), b = W(sc.at[0] + sc.face[0] * 10, sc.at[1] + sc.face[1] * 10); screenFace.set(sc.id, Math.atan2(b.x - a.x, b.z - a.z)); }
+    }
     for (const [id, x] of people) {
       if (!x.root.visible) continue;
       const v = x.first ? 0 : x.pos.distanceTo(x.prev) / Math.max(dt, 1e-4);
@@ -1676,6 +1682,7 @@ export class CourtScene {
       else dir = Math.atan2(ballFlat.x - x.pos.x, ballFlat.z - x.pos.z);
       // Whoever has the ball faces the basket; facing the ball in their own hand made them spin.
       if (!moving && (id === f.holder || id === shooter || x.pos.distanceTo(ballFlat) < 0.6)) dir = Math.atan2(RIM.x - x.pos.x, RIM.z - x.pos.z);
+      if (!moving && screenFace.has(id)) dir = screenFace.get(id);
       x.root.position.set(x.pos.x, id === shooter ? jump : 0, x.pos.z);
       x.tick(dt, moving ? v : 0, dir, now, { moving, style: v > 3.2 ? 'run' : x.side === 'D' ? 'chasse' : 'walk', dribble: dribbling && id === f.holder ? bounce : undefined, pose: poses.get(id) && poses.get(id).kind ? poses.get(id) : undefined }, snap || x.first);
       x.first = false;
