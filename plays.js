@@ -2,7 +2,7 @@
 // Shorthand per beat: m = moves (player number → points, the last one is where they
 // end up), s = screeners, pc = pace, b = ball ['pass', to, t0, t1] or ['shot', t0, t1],
 // dr = dribble in place. looks = per-player size for matchup plays.
-import { newPlay, uid, validate } from './model.js?v=20261129a';
+import { newPlay, uid, validate } from './model.js?v=20261220a';
 
 function def({ id, name, cat, blurb, start, ball = 1, beats, size = 5, defense = 'man', zone, level, looks }) {
   const p = newPlay({ name, size, defense });
@@ -471,6 +471,18 @@ export const PRESETS = [
       ['Screen', 1.4, '5 comes up and sets a ball screen on 1\'s right side.', { m: { 5: [[300, 255], [284, 305]] }, s: [5], dr: true }],
       ['Under', 1.4, 'X1 slips under the screen and beats 1 to the other side. No lane.', { m: { 1: [[318, 318], [352, 292]] }, dr: true }],
       ['Reset', 1.2, '1 has nowhere to go and gives it up to 4.', { b: ['pass', 4, 0.15, 0.7] }],
+    ],
+  }),
+  def({
+    id: 'florida', level: 'Intermediate', name: 'Florida', cat: 'Named plays',
+    blurb: 'Two screens at once: a ball screen up top for 1, and a screen on the far block for 3 to run through. 1 skips it to 3 for three.',
+    start: { 1: [250, 330], 2: [430, 230], 3: [330, 70], 4: [330, 200], 5: [170, 74] },
+    beats: [
+      ['Set', 1.0, '1 up top. 4 at the right elbow, 3 on the right block, 5 on the left block.', { dr: true }],
+      ['Top screen', 1.3, '4 steps up and sets a ball screen on 1\'s right side.', { m: { 4: [[300, 262], [286, 302]] }, s: [4], dr: true }],
+      ['Run through', 1.8, '1 comes off the top screen. At the same time, 3 runs along the baseline and through 5\'s screen on the left block.', { m: { 1: [[325, 302], [362, 276]], 3: [[250, 46], [178, 50], [92, 120], [60, 222]] }, s: [5], pc: { 3: 'explode' } }],
+      ['Skip', 1.1, 'The defense is busy with the ball screen, so 1 skips it across to 3 on the left wing.', { b: ['pass', 3, 0.05, 0.7] }],
+      ['Three', 1.3, '3 catches and shoots.', { b: ['shot', 0.15, 0.7] }],
     ],
   }),
   // ---------- Batch 3: named plays, and what to do when the defense breaks them ----------
