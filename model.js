@@ -526,14 +526,89 @@ export function savedAt(id) { try { return JSON.parse(store.get(KEY(id))).savedA
 const b64u = (bytes) => btoa(String.fromCharCode(...bytes)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
 const unb64u = (s) => Uint8Array.from(atob(s.replace(/-/g, '+').replace(/_/g, '/')), (c) => c.charCodeAt(0));
 async function pipe(bytes, stream) { return new Uint8Array(await new Response(new Blob([bytes]).stream().pipeThrough(stream)).arrayBuffer()); }
+// Share links carry the whole play (no server). To keep them short, only what makes this play
+// different is sent: players, looks and ids that Cutline makes by default are rebuilt on open.
+// Prefixes: 'c' compact (current), 'z' / 'j' full play (older links, still open).
+const R = (q) => q.map((x) => Math.round(x));
+function compact(p) {
+  const base = makePlayers(p.size);
+  const ppl = {};
+  for (const pl of p.players) {
+    const d = base.find((x) => x.id === pl.id) || {};
+    const o = {};
+    const look = {};
+    for (const [k, v] of Object.entries(pl.look || {})) if (!d.look || d.look[k] !== v) look[k] = v;
+    if (Object.keys(look).length) o.l = look;
+    if (pl.guard && pl.guard !== d.guard) o.g = pl.guard;
+    if (pl.num !== d.num) o.n = pl.num;
+    if (pl.pos !== d.pos) o.p = pl.pos;
+    if (!d.id) Object.assign(o, { side: pl.side, n: pl.num, p: pl.pos, g: pl.guard });
+    if (Object.keys(o).length) ppl[pl.id] = o;
+  }
+  const start = {};
+  for (const [id, q] of Object.entries(p.start)) if (id[0] === 'o' || p.defense === 'hand') start[id] = R(q);
+  const c = { n: p.name, s: p.size, b: p.ball, st: start,
+    bt: p.beats.map((b) => {
+      const mv = {};
+      for (const [id, m] of Object.entries(b.moves || {})) {
+        const x = [m.to ? R(m.to) : 0];
+        if ((m.wp && m.wp.length) || m.pace || m.act) x.push((m.wp || []).map(R));
+        if (m.pace || m.act) x.push(m.pace || 0);
+        if (m.act) x.push(m.act);
+        mv[id] = x;
+      }
+      const ev = b.ball ? (b.ball.kind === 'pass' ? ['p', b.ball.to, b.ball.t0, b.ball.t1] : ['s', b.ball.t0, b.ball.t1]) : 0;
+      return [b.name, b.dur, b.text || '', mv, ev, b.dribble ? 1 : 0];
+    }) };
+  if (p.defense !== 'man') c.d = p.defense;
+  if (p.defense === 'zone') c.z = p.zone;
+  if (p.theme && p.theme !== 'bw') c.th = p.theme;
+  if (p.teams) c.tm = p.teams;
+  if (p.court && Object.keys(p.court).length) c.ct = p.court;
+  if (p.key) c.k = p.key;
+  if (Object.keys(ppl).length) c.pl = ppl;
+  return c;
+}
+function expand(c) {
+  const p = newPlay({ name: c.n, size: c.s, defense: c.d || 'man', theme: c.th || 'bw' });
+  if (c.z) p.zone = c.z;
+  if (c.tm) p.teams = c.tm;
+  if (c.ct) p.court = c.ct;
+  if (c.k) p.key = c.k;
+  p.ball = c.b;
+  Object.assign(p.start, c.st);
+  for (const [id, o] of Object.entries(c.pl || {})) {
+    let pl = p.players.find((x) => x.id === id);
+    if (!pl) { pl = { id, side: o.side, num: o.n, pos: o.p, look: {} }; p.players.push(pl); }
+    if (o.l) pl.look = { ...pl.look, ...o.l };
+    if (o.g) pl.guard = o.g;
+    if (o.n) pl.num = o.n;
+    if (o.p) pl.pos = o.p;
+  }
+  p.beats = c.bt.map(([name, dur, text, mv, ev, dr]) => {
+    const moves = {};
+    for (const [id, x] of Object.entries(mv)) {
+      const m = {};
+      if (x[0]) m.to = x[0];
+      if (x[1] && x[1].length) m.wp = x[1];
+      if (x[2]) m.pace = x[2];
+      if (x[3]) m.act = x[3];
+      moves[id] = m;
+    }
+    const ball = ev ? (ev[0] === 'p' ? { kind: 'pass', to: ev[1], t0: ev[2], t1: ev[3] } : { kind: 'shot', t0: ev[1], t1: ev[2] }) : null;
+    return { id: uid(), name, dur, text, moves, ball, dribble: !!dr };
+  });
+  return p;
+}
 export async function encodeShare(p) {
-  const raw = new TextEncoder().encode(JSON.stringify(p));
-  try { return 'z' + b64u(await pipe(raw, new CompressionStream('deflate-raw'))); } catch { return 'j' + b64u(raw); }
+  const raw = new TextEncoder().encode(JSON.stringify(compact(p)));
+  try { return 'c' + b64u(await pipe(raw, new CompressionStream('deflate-raw'))); } catch { return 'j' + b64u(new TextEncoder().encode(JSON.stringify(p))); }
 }
 export async function decodeShare(s) {
   const bytes = unb64u(s.slice(1));
-  const raw = s[0] === 'z' ? await pipe(bytes, new DecompressionStream('deflate-raw')) : bytes;
-  return validate(JSON.parse(new TextDecoder().decode(raw)));
+  const raw = s[0] === 'j' ? bytes : await pipe(bytes, new DecompressionStream('deflate-raw'));
+  const data = JSON.parse(new TextDecoder().decode(raw));
+  return validate(s[0] === 'c' ? expand(data) : data);
 }
 
 // ---------- Top-down thumbnail ----------

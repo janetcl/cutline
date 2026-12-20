@@ -1,16 +1,16 @@
 // Cutline editor: beats on the left, the 3D court in the middle, the inspector on
 // the right and the beat timeline at the bottom.
-import { CourtScene, W } from './scene.js?v=20261220g';
-import { QUIZ } from './quiz.js?v=20261220g';
+import { CourtScene, W } from './scene.js?v=20261220h';
+import { QUIZ } from './quiz.js?v=20261220h';
 import * as THREE from 'three';
-import { PRESETS } from './plays.js?v=20261220g';
+import { PRESETS } from './plays.js?v=20261220h';
 import {
   THEMES, TEAMS, MATCHUPS, teamsOf, SKINS, HAIRS, STYLES, POSITIONS, PACES, ZONES, FLOORS, PAINTS, LINE_COLORS, BORDERS, courtLook, uid, clampUV, newPlay, validate, flipPlay,
   posAt, moveOf, holderAt, actionOf, timing, beatAt, sample, marksFor, thumbSVG,
   libraryIds, loadPlay, savePlay, deletePlay, lastId, savedAt, encodeShare, decodeShare,
-} from './model.js?v=20261220g';
-import { Recorder, pickMime, hevcMime, cinematicCamera, QUALITIES, videoSize } from './recorder.js?v=20261220g';
-import { icon, hydrateIcons } from './js/icons.js?v=20261220g';
+} from './model.js?v=20261220h';
+import { Recorder, pickMime, hevcMime, cinematicCamera, QUALITIES, videoSize } from './recorder.js?v=20261220h';
+import { icon, hydrateIcons } from './js/icons.js?v=20261220h';
 
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -1473,6 +1473,10 @@ async function share() {
   track('share-play');
   const code = await encodeShare(play);
   const url = `${location.origin}${location.pathname}#p=${code}`;
+  // On phones, the share sheet sends it as a titled link preview instead of a raw address.
+  if (navigator.share && matchMedia('(hover: none) and (pointer: coarse)').matches) {
+    try { await navigator.share({ title: `${play.name} · Cutline`, text: `${play.name}: a play in Cutline`, url }); return; } catch (e) { if (e && e.name === 'AbortError') return; }
+  }
   try { await navigator.clipboard.writeText(url); toast('Link copied. Anyone with it can open a copy of this play.'); } catch { prompt('Copy this link', url); }
 }
 
