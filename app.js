@@ -1,16 +1,16 @@
 // Cutline editor: beats on the left, the 3D court in the middle, the inspector on
 // the right and the beat timeline at the bottom.
-import { CourtScene, W } from './scene.js?v=20261220a';
-import { QUIZ } from './quiz.js?v=20261220a';
+import { CourtScene, W } from './scene.js?v=20261220b';
+import { QUIZ } from './quiz.js?v=20261220b';
 import * as THREE from 'three';
-import { PRESETS } from './plays.js?v=20261220a';
+import { PRESETS } from './plays.js?v=20261220b';
 import {
   THEMES, TEAMS, MATCHUPS, teamsOf, SKINS, HAIRS, STYLES, POSITIONS, PACES, ZONES, FLOORS, PAINTS, LINE_COLORS, BORDERS, courtLook, uid, clampUV, newPlay, validate, flipPlay,
   posAt, moveOf, holderAt, actionOf, timing, beatAt, sample, marksFor, thumbSVG,
   libraryIds, loadPlay, savePlay, deletePlay, lastId, savedAt, encodeShare, decodeShare,
-} from './model.js?v=20261220a';
-import { Recorder, pickMime, hevcMime, cinematicCamera, QUALITIES, videoSize } from './recorder.js?v=20261220a';
-import { icon, hydrateIcons } from './js/icons.js?v=20261220a';
+} from './model.js?v=20261220b';
+import { Recorder, pickMime, hevcMime, cinematicCamera, QUALITIES, videoSize } from './recorder.js?v=20261220b';
+import { icon, hydrateIcons } from './js/icons.js?v=20261220b';
 
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -1224,7 +1224,7 @@ document.addEventListener('click', async (e) => {
     case 'load-preset': loadInto(clonePreset(t.dataset.id)); $('playbook').close(); break;
     case 'open-mine': { const p = loadPlay(t.dataset.id); if (p) loadInto(p); $('playbook').close(); break; }
     case 'del-mine': { if (t.dataset.id === play.id) { toast('That play is open right now. Open another one first.'); break; } const gone = loadPlay(t.dataset.id); deletePlay(t.dataset.id); renderPlaybook(); toast(`Deleted “${gone ? gone.name : 'play'}”`, { label: 'Undo', run: () => { if (gone) { savePlay(gone); savePlay(play); renderPlaybook(); } } }); break; }
-    case 'filter': ui.filter = t.dataset.v; renderPlaybook(); break;
+    case 'filter': ui.filter = t.dataset.v; ui.pbq = ''; $('pb-q').value = ''; renderPlaybook(); break;
     case 'level': ui.level = t.dataset.v; renderPlaybook(); break;
     default: break;
   }
@@ -1344,20 +1344,50 @@ function busiest(p) {
   p.beats.forEach((b, k) => { const s = marksFor(p, k).length; if (s > score) { score = s; best = k; } });
   return best;
 }
+// Search: every word you type has to match the start of a word in the play's name, category or
+// description ("pick", "spain", "lob"). Name matches rank first, then the rest in playbook order.
+const words = (t) => String(t || '').toLowerCase().replace(/[’']/g, '').split(/[^a-z0-9]+/).filter(Boolean);
+function playMatch(q, p) {
+  const qs = words(q);
+  if (!qs.length) return 0;
+  const name = words(p.name), rest = words(`${p.cat || ''} ${p.blurb || ''}`);
+  const hit = (list) => qs.every((w) => list.some((x) => x.startsWith(w)));
+  if (hit(name)) return words(p.name).join(' ').startsWith(qs.join(' ')) ? 3 : 2;
+  return hit([...name, ...rest]) ? 1 : 0;
+}
+function pbCard(p) {
+  const shown = { ...p, theme: play.theme, teams: play.teams, court: play.court };
+  return `<button class="pb-card" data-act="load-preset" data-id="${p.id}">${thumbSVG(shown, busiest(p), { w: 240 })}<span class="t"><b>${esc(p.name)}</b><span class="meta"><span class="lvl lvl-${p.level.toLowerCase()}">${p.level}</span> ${p.size}v${p.size} · ${p.beats.length} beats${p.defense === 'zone' ? ' · vs 2-3 zone' : ''}${ui.pbq ? ` · <span class="cat">${esc(p.cat)}</span>` : ''}</span><span class="blurb">${esc(p.blurb)}</span></span><span class="load">Load</span></button>`;
+}
+function mineRow(p) {
+  return `<li>
+      <button class="pb-row" data-act="open-mine" data-id="${p.id}">${thumbSVG(p, busiest(p), { w: 96 })}<span class="t"><b>${esc(p.name)}</b><span>${p.size}v${p.size} · ${p.beats.length} beats · saved ${new Date(savedAt(p.id) || Date.now()).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })}</span></span>${p.id === play.id ? '<span class="badge">Open now</span>' : ''}</button>
+      <button class="icon-btn danger" data-act="del-mine" data-id="${p.id}" aria-label="Delete ${esc(p.name)}" title="Delete">${icon('trash', 16)}</button></li>`;
+}
 function renderPlaybook() {
   const cats = [...new Set(PRESETS.map((p) => p.cat))];
   const mine = libraryIds().map((id) => loadPlay(id)).filter(Boolean);
+  const q = (ui.pbq || '').trim();
   if (ui.filter !== 'mine' && !cats.includes(ui.filter)) ui.filter = cats[0];
-  const nav = cats.map((c) => `<button data-act="filter" data-v="${esc(c)}" aria-pressed="${ui.filter === c}"><span>${esc(c)}</span><span class="n">${PRESETS.filter((p) => p.cat === c).length}</span></button>`).join('') +
-    `<hr /><button data-act="filter" data-v="mine" aria-pressed="${ui.filter === 'mine'}"><span>My plays</span><span class="n">${mine.length}</span></button>`;
+  const nav = cats.map((c) => `<button data-act="filter" data-v="${esc(c)}" aria-pressed="${!q && ui.filter === c}"><span>${esc(c)}</span><span class="n">${PRESETS.filter((p) => p.cat === c).length}</span></button>`).join('') +
+    `<hr /><button data-act="filter" data-v="mine" aria-pressed="${!q && ui.filter === 'mine'}"><span>My plays</span><span class="n">${mine.length}</span></button>`;
   $('pb-nav').innerHTML = nav;
+  $('pb-q-clear').hidden = !q;
   const body = $('pb-body');
+  if (q) {
+    const rank = (list) => list.map((p, i) => [p, playMatch(q, p), i]).filter((x) => x[1]).sort((a, b) => b[1] - a[1] || a[2] - b[2]).map((x) => x[0]);
+    const found = rank(PRESETS), foundMine = rank(mine);
+    const n = found.length + foundMine.length;
+    $('pb-title').textContent = n ? `${n} ${n === 1 ? 'play' : 'plays'} for “${q}”` : `No plays for “${q}”`;
+    $('pb-desc').textContent = n ? 'Searching every category and your own plays.' : 'Try part of the name, like “pick”, or a word from what the play does, like “backdoor” or “zone”.';
+    body.innerHTML = (found.length ? `<div class="pb-grid">${found.map(pbCard).join('')}</div>` : '')
+      + (foundMine.length ? `<h3 style="margin:22px 0 10px">My plays</h3><ul class="pb-list">${foundMine.map(mineRow).join('')}</ul>` : '');
+    return;
+  }
   if (ui.filter === 'mine') {
     $('pb-title').textContent = 'My plays';
     $('pb-desc').textContent = 'Plays you make are saved in this browser. Use Share to move one to another device.';
-    body.innerHTML = mine.length ? `<ul class="pb-list">${mine.map((p) => `<li>
-      <button class="pb-row" data-act="open-mine" data-id="${p.id}">${thumbSVG(p, busiest(p), { w: 96 })}<span class="t"><b>${esc(p.name)}</b><span>${p.size}v${p.size} · ${p.beats.length} beats · saved ${new Date(savedAt(p.id) || Date.now()).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })}</span></span>${p.id === play.id ? '<span class="badge">Open now</span>' : ''}</button>
-      <button class="icon-btn danger" data-act="del-mine" data-id="${p.id}" aria-label="Delete ${esc(p.name)}" title="Delete">${icon('trash', 16)}</button></li>`).join('')}</ul>` : '<p class="empty">Nothing saved yet. Plays you make show up here.</p>';
+    body.innerHTML = mine.length ? `<ul class="pb-list">${mine.map(mineRow).join('')}</ul>` : '<p class="empty">Nothing saved yet. Plays you make show up here.</p>';
     return;
   }
   const levels = ['All levels', 'Beginner', 'Intermediate', 'Advanced'];
@@ -1366,12 +1396,21 @@ function renderPlaybook() {
   $('pb-desc').textContent = ui.filter === 'Easy' ? 'One idea each, a few beats. Good for learning a play or walking a team through it.' : 'Common half-court sets, each broken into beats.';
   const inCat = PRESETS.filter((p) => p.cat === ui.filter);
   const shownPlays = inCat.filter((p) => ui.level === 'All levels' || p.level === ui.level);
-  body.innerHTML = `<div class="levels" role="group" aria-label="Difficulty">${levels.map((l) => `<button data-act="level" data-v="${l}" aria-pressed="${ui.level === l}">${l}<span>${l === 'All levels' ? inCat.length : inCat.filter((p) => p.level === l).length}</span></button>`).join('')}</div>` + (shownPlays.length ? '' : '<p class="empty">No plays at this level here yet.</p>') + `<div class="pb-grid">${shownPlays.map((p) => {
-    const shown = { ...p, theme: play.theme, teams: play.teams, court: play.court };
-    return `<button class="pb-card" data-act="load-preset" data-id="${p.id}">${thumbSVG(shown, busiest(p), { w: 240 })}<span class="t"><b>${esc(p.name)}</b><span class="meta"><span class="lvl lvl-${p.level.toLowerCase()}">${p.level}</span> ${p.size}v${p.size} · ${p.beats.length} beats${p.defense === 'zone' ? ' · vs 2-3 zone' : ''}</span><span class="blurb">${esc(p.blurb)}</span></span><span class="load">Load</span></button>`;
-  }).join('')}</div>`;
+  body.innerHTML = `<div class="levels" role="group" aria-label="Difficulty">${levels.map((l) => `<button data-act="level" data-v="${l}" aria-pressed="${ui.level === l}">${l}<span>${l === 'All levels' ? inCat.length : inCat.filter((p) => p.level === l).length}</span></button>`).join('')}</div>` + (shownPlays.length ? '' : '<p class="empty">No plays at this level here yet.</p>') + `<div class="pb-grid">${shownPlays.map(pbCard).join('')}</div>`;
 }
-function openPlaybook() { renderPlaybook(); $('playbook').showModal(); }
+function setPbQuery(v) {
+  ui.pbq = v; if ($('pb-q').value !== v) $('pb-q').value = v;
+  renderPlaybook(); $('pb-body').closest('.pb-content').scrollTop = 0;
+}
+$('pb-q').addEventListener('input', (e) => setPbQuery(e.target.value));
+$('pb-q').addEventListener('keydown', (e) => {
+  // Esc clears the search first; a second Esc closes the playbook as usual.
+  if (e.key === 'Escape' && e.target.value) { e.preventDefault(); e.stopPropagation(); setPbQuery(''); }
+  // Enter opens the top result.
+  if (e.key === 'Enter') { const first = $('pb-body').querySelector('[data-act="load-preset"], [data-act="open-mine"]'); if (first) first.click(); }
+});
+$('pb-q-clear').addEventListener('click', () => { setPbQuery(''); $('pb-q').focus(); });
+function openPlaybook() { ui.pbq = ''; $('pb-q').value = ''; renderPlaybook(); $('playbook').showModal(); if (matchMedia('(hover: hover) and (pointer: fine)').matches) $('pb-q').focus(); }
 function openNew() {
   $('np-theme').innerHTML = Object.entries(THEMES).map(([k, th]) => `<option value="${k}"${k === play.theme ? ' selected' : ''}>${esc(th.name)}</option>`).join('');
   $('newplay').showModal();

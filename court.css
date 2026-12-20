@@ -202,6 +202,12 @@ i[data-icon] svg { width: 100%; height: 100%; }
 .pb-nav hr { border: 0; border-top: 1px solid var(--line); margin: 8px 4px; }
 .pb-content { overflow: auto; padding: 18px 22px 24px; }
 .pb-content h3 { margin: 0; font-size: 18px; }
+.pb-search { display: flex; align-items: center; gap: 8px; margin: 0 0 16px; padding: 0 6px 0 12px; height: 40px; border: 1px solid var(--line); border-radius: 10px; background: var(--surface); color: var(--ink-3); }
+.pb-search:focus-within { border-color: var(--line-strong); box-shadow: 0 0 0 3px color-mix(in srgb, var(--ink) 8%, transparent); }
+.pb-search input { flex: 1; min-width: 0; border: 0; outline: 0; background: transparent; font: inherit; font-size: 16px; color: var(--ink); height: 100%; }
+.pb-search input::-webkit-search-cancel-button { display: none; }
+.pb-search .icon-btn { width: 28px; height: 28px; }
+.pb-card .cat { color: var(--ink-3); }
 .pb-desc { margin: 4px 0 16px; color: var(--ink-2); font-size: 13px; }
 .pb-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: 12px; }
 .pb-card { position: relative; display: flex; flex-direction: column; text-align: left; border: 1px solid var(--line); border-radius: var(--radius); overflow: hidden; background: var(--surface); padding: 0; transition: border-color .15s, box-shadow .15s; }
