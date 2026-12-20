@@ -1,16 +1,16 @@
 // Cutline editor: beats on the left, the 3D court in the middle, the inspector on
 // the right and the beat timeline at the bottom.
-import { CourtScene, W } from './scene.js?v=20261220h';
-import { QUIZ } from './quiz.js?v=20261220h';
+import { CourtScene, W } from './scene.js?v=20261220i';
+import { QUIZ } from './quiz.js?v=20261220i';
 import * as THREE from 'three';
-import { PRESETS } from './plays.js?v=20261220h';
+import { PRESETS } from './plays.js?v=20261220i';
 import {
   THEMES, TEAMS, MATCHUPS, teamsOf, SKINS, HAIRS, STYLES, POSITIONS, PACES, ZONES, FLOORS, PAINTS, LINE_COLORS, BORDERS, courtLook, uid, clampUV, newPlay, validate, flipPlay,
   posAt, moveOf, holderAt, actionOf, timing, beatAt, sample, marksFor, thumbSVG,
   libraryIds, loadPlay, savePlay, deletePlay, lastId, savedAt, encodeShare, decodeShare,
-} from './model.js?v=20261220h';
-import { Recorder, pickMime, hevcMime, cinematicCamera, QUALITIES, videoSize } from './recorder.js?v=20261220h';
-import { icon, hydrateIcons } from './js/icons.js?v=20261220h';
+} from './model.js?v=20261220i';
+import { Recorder, pickMime, hevcMime, cinematicCamera, QUALITIES, videoSize } from './recorder.js?v=20261220i';
+import { icon, hydrateIcons } from './js/icons.js?v=20261220i';
 
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -72,6 +72,23 @@ function undo() { if (!hist.undo.length) return; hist.redo.push(snapshot()); pla
 function redo() { if (!hist.redo.length) return; hist.undo.push(snapshot()); play = validate(JSON.parse(hist.redo.pop())); changed(); }
 
 // Anonymous usage counts (GoatCounter: no cookies, nothing personal). Skipped on localhost.
+// Short share links (janetlee.me/cutline/?s=k3x9m2) come from a small Cloudflare Worker that stores
+// the packed play. If it can't be reached, sharing falls back to the long #p= link.
+const SHARE_API = location.hostname === 'localhost' ? 'http://localhost:8788' : 'https://cutline-share.cutline-share.workers.dev';
+async function shortLink(code) {
+  try {
+    const ctl = new AbortController(), timer = setTimeout(() => ctl.abort(), 4000);
+    const r = await fetch(`${SHARE_API}/p`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ code }), signal: ctl.signal });
+    clearTimeout(timer);
+    const id = r.ok && (await r.json()).id;
+    return id ? `${location.origin}${location.pathname}?s=${id}` : null;
+  } catch { return null; }
+}
+async function openShortLink(id) {
+  const r = await fetch(`${SHARE_API}/p/${id}`);
+  if (!r.ok) throw new Error('not found');
+  return decodeShare((await r.json()).code);
+}
 function track(name) { try { if (window.goatcounter && window.goatcounter.count) window.goatcounter.count({ path: name, title: name, event: true }); } catch {} }
 function toast(msg, action) {
   const t = $('toast');
@@ -1472,7 +1489,7 @@ function loadInto(p) {
 async function share() {
   track('share-play');
   const code = await encodeShare(play);
-  const url = `${location.origin}${location.pathname}#p=${code}`;
+  const url = (await shortLink(code)) || `${location.origin}${location.pathname}#p=${code}`;
   // On phones, the share sheet sends it as a titled link preview instead of a raw address.
   if (navigator.share && matchMedia('(hover: none) and (pointer: coarse)').matches) {
     try { await navigator.share({ title: `${play.name} · Cutline`, text: `${play.name}: a play in Cutline`, url }); return; } catch (e) { if (e && e.name === 'AbortError') return; }
@@ -1676,8 +1693,14 @@ async function boot() {
   document.body.dataset.tags = ts || 'broadcast';   // same slim name chips as the reels
   hydrateIcons();
   let p = null;
+  const sid = new URLSearchParams(location.search).get('s');
+  if (sid && /^[a-z0-9]{6,12}$/.test(sid)) {
+    try { p = await openShortLink(sid); p.id = uid(); track('open-short-link'); toast('Opened a shared play. Your edits are saved as your own copy.'); } catch { toast('That share link could not be opened.'); }
+    const q = new URLSearchParams(location.search); q.delete('s');
+    history.replaceState(null, '', location.pathname + (q.toString() ? '?' + q : '') + location.hash);
+  }
   const m = location.hash.match(/#p=([\w-]+)/);
-  if (m) { try { p = await decodeShare(m[1]); p.id = uid(); toast('Opened a shared play. Your edits are saved as your own copy.'); } catch { toast('That share link could not be opened.'); } }
+  if (!p && m) { try { p = await decodeShare(m[1]); p.id = uid(); toast('Opened a shared play. Your edits are saved as your own copy.'); } catch { toast('That share link could not be opened.'); } }
   dedupeLibrary();
   const last = lastId();
   if (!p && last && last.startsWith('preset:') && PRESETS.some((x) => x.id === last.slice(7))) p = clonePreset(last.slice(7));
