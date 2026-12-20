@@ -589,4 +589,18 @@ export const QUIZ = [
     ],
     rule: 'Side screen → ice it. Push him baseline.',
   },
+  // ---------- Florida ----------
+  {
+    id: 'florida', title: 'Florida: who did the screen free?', play: 'preset-florida', you: 'o1', freeze: [2, 0.85],
+    // X4 fights through 2's screen and stays on 4. X3 gets caught on 5's screen (the play does that itself).
+    defense: { d4: { beat: 2, from: 0.3, to: [396, 232] } },
+    prompt: 'This is Florida: two screens at once. 5 screens low for 3 running the baseline, and 2 screens high for 4 cutting across the top. Watch both defenders. Who do you pass to?',
+    choices: [
+      { label: 'Swing it to 4 on the right wing', why: 'X4 fought through 2’s screen and is right on 4. That pass gets contested or picked off.' },
+      { label: 'Drive it yourself', why: 'X1 is still in front of you. The screens already made someone open, so use them.' },
+      { label: 'Hit 3 popping to the left wing', correct: true, why: 'X3 got caught on 5’s screen at the block, so 3 is wide open on the pop. That’s what the low screen is for.' },
+      { label: 'Dump it to 5 on the block', why: 'X5 is standing right next to 5. The screen freed the cutter, not the screener.' },
+    ],
+    rule: 'Florida: hit the cutter whose defender got caught.',
+  },
 ];
