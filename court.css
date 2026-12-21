@@ -726,3 +726,14 @@ body.ready .stage-loading { opacity: 0; }
 .saved.busy::before { display: none; }
 
 @media (max-width: 420px) { #speed { display: none; } }
+
+/* Follow @cutlinehoops */
+.social { display: flex; align-items: center; gap: 0; padding-right: 6px; margin-right: 2px; border-right: 1px solid var(--line); }
+.social .icon-btn { color: var(--ink-2); }
+.social .icon-btn:hover { color: var(--ink); }
+.social i[data-icon] { width: 18px; height: 18px; display: inline-flex; }
+.more-menu a { display: flex; align-items: center; gap: 10px; height: 44px; padding: 0 12px; border-radius: var(--radius); font-size: 15px; color: var(--ink); text-decoration: none; }
+.more-menu a:hover, .more-menu a:active { background: var(--surface-2); }
+.more-menu .menu-label { margin: 6px 0 0; padding: 8px 12px 2px; border-top: 1px solid var(--line); font-size: 12px; color: var(--ink-3); }
+.qh-follow { margin: 14px 0 0; font-size: 13px; color: var(--ink-2); text-align: center; }
+.qh-follow a { color: var(--ink); font-weight: 600; }
